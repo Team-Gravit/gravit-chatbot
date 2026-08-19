@@ -36,7 +36,11 @@ class JiraClient:
     def browse_url(self, issue_key: str) -> str:
         return f"{self.base_url}/browse/{issue_key}"
 
+    # 이 챗봇은 조회 전용이다. 쓰기 엔드포인트 호출은 여기서 차단한다.
     def _request(self, method: str, path: str, json: dict | None = None, params: dict | None = None) -> dict:
+        read_only = method == "GET" or (method == "POST" and path == "/search/jql")
+        if not read_only:
+            raise JiraAPIError(f"쓰기 요청 차단(조회 전용 챗봇): {method} {path}")
         for attempt in range(_MAX_RETRIES + 1):
             resp = self._http.request(method, path, json=json, params=params)
             if resp.status_code == 429 and attempt < _MAX_RETRIES:
