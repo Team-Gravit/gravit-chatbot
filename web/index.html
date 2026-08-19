@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>gravitchat</title>
+<link rel="stylesheet" href="/web/style.css">
+<script src="https://cdn.jsdelivr.net/npm/marked@12/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3/dist/purify.min.js"></script>
+</head>
+<body>
+<div id="login" class="login hidden">
+  <form id="login-form" class="login-card">
+    <h2>gravitchat</h2>
+    <p>공유 계정으로 로그인하세요</p>
+    <input id="login-id" placeholder="ID" autocomplete="username" required>
+    <input id="login-pw" type="password" placeholder="비밀번호" autocomplete="current-password" required>
+    <div id="login-error" class="login-error"></div>
+    <button type="submit">로그인</button>
+  </form>
+</div>
+
+<div class="layout">
+  <aside class="prompts" aria-label="자주 쓰는 질문">
+    <h2>자주 쓰는 질문</h2>
+    <button class="prompt">지금 진행 중인 Jira 태스크 뭐 있어?</button>
+    <button class="prompt">이번 주 마감인 이슈 알려줘</button>
+    <button class="prompt">{담당자} 님이 맡고 있는 태스크 보여줘</button>
+    <button class="prompt">{기능} 기획 문서 찾아서 요약해줘</button>
+    <button class="prompt">가장 최근 회의록 내용 알려줘</button>
+    <button class="prompt">{이슈 키} 이슈 지금 상태랑 최근 댓글 알려줘</button>
+  </aside>
+
+  <div class="app">
+    <header>
+      <h1>gravitchat</h1>
+      <span class="meta" id="meta"></span>
+      <button id="reset">대화 초기화</button>
+      <button id="logout" class="hidden">로그아웃</button>
+    </header>
+    <div id="chat"></div>
+    <form id="form">
+      <input id="input" placeholder="팀 Notion·Jira에 대해 질문하세요" autocomplete="off" autofocus>
+      <button id="send" type="submit">보내기</button>
+    </form>
+  </div>
+</div>
+<script src="/web/app.js"></script>
+</body>
+</html>
