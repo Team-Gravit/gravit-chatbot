@@ -48,8 +48,9 @@ def env(key: str, default: str | None = None) -> str | None:
 
 def model_id() -> str:
     # Gemini generateContent 공통 인터페이스라 다른 Gemini 모델로 교체 시 이 값만 바꾸면 된다.
-    # 신규 프로젝트에는 2.5 계열이 제공되지 않는다 (API가 3.6 사용을 안내)
-    return env("GRAVITCHAT_MODEL_ID", "gemini-3.6-flash")
+    # 신규 프로젝트에는 2.5 계열이 제공되지 않는다. lite 선택 이유: 무료 티어 호출 한도 최대화
+    # (품질이 아쉬우면 gemini-3.6-flash / gemini-3.7-flash로 올려 비교)
+    return env("GRAVITCHAT_MODEL_ID", "gemini-3.5-flash-lite")
 
 
 def gemini_api_key() -> str:
