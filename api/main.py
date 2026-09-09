@@ -7,8 +7,12 @@ API 규격
 --------
 GET  /            채팅 웹 UI (web/index.html)
 GET  /web/*       정적 자원 (style.css, app.js)
-GET  /api/health  상태 확인: {"status", "model", "tools", "auth"}
-POST /api/chat    질문 1턴 수행. SSE(Server-Sent Events) 스트림 응답.
+GET  /api/health  상태 확인(공개): {"status", "model", "tools", "auth"}
+POST /api/chat    질문 1턴 수행. SSE(Server-Sent Events) 스트림 응답. 인증 필수.
+
+  인증: Authorization: Bearer <Gravit 관리자 accessToken>
+    401 토큰 만료·무효(재발급 후 재시도) / 403 ADMIN 아님(종착) / 503 인증 서버 장애.
+    자세한 규약은 api/gravit_auth.py 참고.
 
   요청(JSON):
     {
@@ -31,19 +35,20 @@ import queue
 import threading
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from api import auth, config
+from api import config, gravit_auth
 from api.core.provider import ChatError, enabled_tools, run_turn
 
 app = FastAPI(title="gravitchat", version="0.1.0")
 
 # web을 별도 도메인으로 배포하는 경우를 위한 CORS. 배포 시 GRAVITCHAT_CORS_ORIGINS에
 # 프론트 주소를 지정한다 (쉼표 구분). 미설정이면 동일 출처 서빙만 가정하고 전체 허용.
+# 인증은 Authorization 헤더로만 하므로 allow_credentials(쿠키)는 켜지 않는다.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=config.cors_origins(),
@@ -59,17 +64,27 @@ class ChatRequest(BaseModel):
     history: list = Field(default_factory=list)
 
 
-class LoginRequest(BaseModel):
-    id: str
-    password: str
+def bearer_token(request: Request) -> str:
+    """Authorization: Bearer <token>에서 토큰만 꺼낸다. 헤더가 없거나 형식이 다르면 빈 문자열."""
+    scheme, _, token = request.headers.get("Authorization", "").partition(" ")
+    return token.strip() if scheme.lower() == "bearer" else ""
 
 
-def require_auth(request: Request) -> None:
-    """인증 활성 시 유효한 세션 쿠키를 요구한다. 무효면 401 → 웹이 로그인 화면 표시."""
-    if not auth.enabled():
-        return
-    if not auth.verify(request.cookies.get(auth.COOKIE_NAME, "")):
-        raise HTTPException(status_code=401, detail="로그인이 필요합니다")
+def require_auth(request: Request) -> dict | None:
+    """Gravit 백오피스에 토큰을 되던져 ADMIN인지 확인한다 (api/gravit_auth.py).
+
+    상태코드를 그대로 전달하는 것이 계약이다 — 401(재발급 후 재시도)·403(종착)·
+    503(인증 서버 장애)을 뭉개면 프론트가 무의미한 재발급 루프를 돈다.
+    """
+    if config.dev_no_auth():
+        return None
+    token = bearer_token(request)
+    if not token:  # 헤더 없음·형식 불일치 → Gravit 호출 없이 거절
+        raise HTTPException(status_code=401, detail="관리자 인증이 필요합니다")
+    try:
+        return gravit_auth.verify_admin(token)
+    except gravit_auth.AuthError as e:
+        raise HTTPException(status_code=e.status_code, detail=e.detail) from e
 
 
 def _sse(event: str, data: dict) -> str:
@@ -83,40 +98,31 @@ def index() -> FileResponse:
 
 @app.get("/api/health")
 def health(request: Request) -> dict:
-    if not auth.enabled():
-        auth_state = "off"
-    elif auth.verify(request.cookies.get(auth.COOKIE_NAME, "")):
-        auth_state = "ok"
-    else:
-        auth_state = "required"
-    return {"status": "ok", "model": config.model_id(), "tools": enabled_tools(), "auth": auth_state}
+    """공개 엔드포인트 — 인증 없이 200. auth 필드로만 인증 상태를 알린다."""
+    return {
+        "status": "ok",
+        "model": config.model_id(),
+        "tools": enabled_tools(),
+        "auth": _auth_state(request),
+    }
 
 
-@app.post("/api/login")
-def login(req: LoginRequest, response: Response) -> dict:
-    if not auth.enabled():
-        return {"status": "ok"}
-    if not auth.check_credentials(req.id, req.password):
-        raise HTTPException(status_code=401, detail="ID 또는 비밀번호가 올바르지 않습니다")
-    response.set_cookie(
-        auth.COOKIE_NAME,
-        auth.make_token(),
-        max_age=auth.SESSION_TTL,
-        httponly=True,
-        samesite="lax",
-        secure=bool(config.env("VERCEL")),  # 로컬 http 개발 허용, Vercel(https)에선 secure
-    )
-    return {"status": "ok"}
-
-
-@app.post("/api/logout")
-def logout(response: Response) -> dict:
-    response.delete_cookie(auth.COOKIE_NAME)
-    return {"status": "ok"}
+def _auth_state(request: Request) -> str:
+    """off = 무인증 모드, ok = 유효한 관리자 헤더 동봉, required = 헤더 없음·무효."""
+    if config.dev_no_auth():
+        return "off"
+    token = bearer_token(request)
+    if not token:
+        return "required"
+    try:
+        gravit_auth.verify_admin(token)
+    except gravit_auth.AuthError:  # 503(인증 서버 장애)도 여기선 "아직 통과 아님"
+        return "required"
+    return "ok"
 
 
 @app.post("/api/chat")
-def chat(req: ChatRequest, _auth: None = Depends(require_auth)) -> StreamingResponse:
+def chat(req: ChatRequest, _admin: dict | None = Depends(require_auth)) -> StreamingResponse:
     def stream():
         events: queue.Queue = queue.Queue()
         terminal: dict = {}

@@ -1,4 +1,5 @@
 <!doctype html>
+<!-- 이 UI는 Gravit 관리자 토큰을 발급받을 수단이 없다 — GRAVITCHAT_DEV_NO_AUTH=true 로컬 개발 전용. 실서비스 진입점은 gravit-admin-web의 Ravvit 화면이다. -->
 <html lang="ko">
 <head>
 <meta charset="utf-8">
@@ -9,17 +10,6 @@
 <script src="https://cdn.jsdelivr.net/npm/dompurify@3/dist/purify.min.js"></script>
 </head>
 <body>
-<div id="login" class="login hidden">
-  <form id="login-form" class="login-card">
-    <h2>gravitchat</h2>
-    <p>공유 계정으로 로그인하세요</p>
-    <input id="login-id" placeholder="ID" autocomplete="username" required>
-    <input id="login-pw" type="password" placeholder="비밀번호" autocomplete="current-password" required>
-    <div id="login-error" class="login-error"></div>
-    <button type="submit">로그인</button>
-  </form>
-</div>
-
 <div class="layout">
   <aside class="prompts" aria-label="자주 쓰는 질문">
     <h2>자주 쓰는 질문</h2>
@@ -35,7 +25,6 @@
       <h1>gravitchat</h1>
       <span class="meta" id="meta"></span>
       <button id="reset">대화 초기화</button>
-      <button id="logout" class="hidden">로그아웃</button>
     </header>
     <div id="chat"></div>
     <form id="form">

@@ -15,8 +15,8 @@ LLM이 Bedrock(Claude)이 아니라 **Gemini API**이고, **Jira 도구**가 추
 ```
 web/                      정적 프론트 (SSE 소비, history 왕복)
 api/index.py              Vercel 진입점 (api.main:app re-export)
-api/main.py               FastAPI — POST /api/chat (SSE), health, login/logout
-api/auth.py               공유 계정 + HMAC 서명 쿠키 세션 (서버 저장소 없음)
+api/main.py               FastAPI — POST /api/chat (SSE), health
+api/gravit_auth.py        Gravit 백오피스에 관리자 토큰을 되던져 검증 (introspection)
 api/config.py             환경변수·상수의 단일 통로 (.env 지연 로드)
 api/core/provider.py      run_turn(무상태 1턴) / ChatSession(CLI용) / Toolset 조립
 api/core/agent.py         tool use 루프 (Gemini function calling, 호출 상한 8회)
@@ -39,6 +39,11 @@ api/jira/                 Jira Cloud v3 클라이언트·ADF→평문·도구 3�
   본문·댓글은 ADF라서 `api/jira/adf.py`로 평문화한다.
 - 시스템 프롬프트는 안정 프리픽스 — 날짜 등 가변 값은 넣지 않는다 (암시적 캐시 보호).
   오늘 날짜는 `run_turn`이 질문 앞에 `[오늘: ...]`로 주입한다 (KST).
+- **인증은 Gravit 백오피스 관리자 토큰 introspection이다.** 호출자는 Gravit 관리자 페이지
+  (gravit-admin-web의 Ravvit 화면)뿐이다. 클라이언트가 보낸 accessToken을 JWT로 파싱·검증하지 않고
+  `GET {GRAVIT_API_HOST}/api/v1/admin/me`에 Bearer로 되던져 상태코드로만 판정한다 —
+  서명 키를 공유하지 않고, 백오피스에서 계정을 정지시키면 챗봇 접근도 함께 끊긴다.
+  성공만 메모리 캐시 300초(키 = `sha256(token)`), 실패는 캐시하지 않는다.
 
 ## 빌드 & 실행
 
@@ -46,16 +51,22 @@ api/jira/                 Jira Cloud v3 클라이언트·ADF→평문·도구 3�
 python -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt
 cp .env.example .env                      # 키 채우기 (GEMINI_API_KEY 필수)
 python -m api                             # CLI 채팅
-uvicorn api.main:app --reload             # 웹 (http://localhost:8000)
+GRAVITCHAT_DEV_NO_AUTH=true uvicorn api.main:app --reload   # 웹 (http://localhost:8000)
 pytest                                    # 테스트 (네트워크 없이 순수 함수·루프만)
 ```
 
-배포는 Vercel: `vercel` CLI 또는 Git 연동. 환경변수는 Vercel 프로젝트 설정에 등록한다.
-커스텀 도메인·Route53은 쓰지 않는다.
+`web/`의 채팅 UI는 관리자 토큰을 발급받을 수단이 없어 `GRAVITCHAT_DEV_NO_AUTH=true` 로컬 전용이다
+(이 플래그는 Vercel 환경에서 무시된다). 실서비스 진입점은 gravit-admin-web의 Ravvit 화면이다.
+
+배포는 Vercel: `vercel` CLI 또는 Git 연동. 환경변수는 Vercel 프로젝트 설정에 등록한다
+(`GRAVIT_API_HOST` 필수). 커스텀 도메인·Route53은 쓰지 않는다.
 
 ## 작업 규칙
 
 - 모델 ID·엔드포인트·상수는 `api/config.py`에만 둔다. 환경변수는 `config.env()`로만 읽는다.
+- 인증 상태코드 매핑은 계약이다 — 401(만료·무효, 프론트가 재발급 후 1회 재시도) / 403(ADMIN 아님, 종착) /
+  503(인증 서버 장애·판정 불가)을 뭉개지 마라. 특히 장애를 401로 내리면 프론트가 무의미한
+  재발급·강제 로그아웃을 돈다. JWT 라이브러리·Gravit 시크릿은 이 레포에 들이지 않는다.
 - 새 도구 추가: 해당 패키지 `tools.py`의 `TOOL_DEFINITIONS`에 정의 + `run_tool`에 분기.
   외부 API 오류는 클라이언트의 `*APIError`로 던지면 provider가 ToolError로 감싸
   모델에 오류 결과로 전달된다 (대화는 끊기지 않는다).

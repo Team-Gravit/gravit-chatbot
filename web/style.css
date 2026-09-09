@@ -87,33 +87,6 @@ header button {
 header button:hover { border-color: var(--secondary); color: var(--ink); }
 header #reset { margin-left: auto; }
 
-.hidden { display: none !important; }
-
-.login {
-  position: fixed; inset: 0; z-index: 100; background: var(--canvas);
-  display: flex; align-items: center; justify-content: center; padding: 20px;
-}
-.login-card {
-  width: 100%; max-width: 360px; background: var(--surface);
-  border-radius: var(--radius-card); padding: 36px 32px;
-  display: flex; flex-direction: column; gap: 12px;
-}
-.login-card h2 { margin: 0; font-size: 28px; line-height: 32px; font-weight: 600; letter-spacing: 0.196px; }
-.login-card p { margin: 0 0 8px; font-size: 14px; line-height: 18px; letter-spacing: -0.224px; color: var(--muted); }
-.login-card input {
-  border: 1px solid var(--line); border-radius: var(--radius-control); padding: 12px 14px;
-  font-size: 17px; letter-spacing: -0.374px; background: var(--surface); color: var(--ink); outline: none;
-}
-.login-card input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 25%, transparent); }
-/* marketing-primary: #0071e3 채움, 44px 필, 11px 21px, 17px/400 */
-.login-card button {
-  margin-top: 8px; border: none; background: var(--primary); color: var(--on-primary);
-  border-radius: var(--pill); padding: 11px 21px; height: 44px;
-  font-size: 17px; font-weight: 400; letter-spacing: -0.374px; cursor: pointer;
-}
-.login-card button:hover { background: color-mix(in srgb, var(--primary) 90%, #ffffff); }
-.login-error { min-height: 18px; font-size: 12px; line-height: 16px; color: var(--error); }
-
 #chat { flex: 1; padding: 16px 20px 20px; display: flex; flex-direction: column; gap: 16px; }
 .msg { max-width: 100%; }
 .msg.user { align-self: flex-end; max-width: 78%; }

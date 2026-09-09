@@ -63,6 +63,30 @@ def gemini_api_key() -> str:
     return key
 
 
+# --- Gravit 백오피스 인증 ---
+
+def gravit_api_host() -> str:
+    """관리자 토큰을 되던져 검증할 Gravit 백오피스 주소 (예: https://api.gravit.co.kr)."""
+    host = env("GRAVIT_API_HOST")
+    if not host:
+        raise SystemExit(
+            "GRAVIT_API_HOST 환경변수가 필요합니다. "
+            "관리자 토큰을 검증할 Gravit 백오피스 주소를 설정하세요. 예: https://api.gravit.co.kr"
+        )
+    return host.rstrip("/")
+
+
+def dev_no_auth() -> bool:
+    """검증 전체를 건너뛰는 로컬 전용 플래그.
+
+    web/ UI는 관리자 토큰을 발급받을 수단이 없어 이 모드에서만 쓸 수 있다.
+    배포본에서 실수로 켜지는 일이 없도록 Vercel 환경에서는 값과 무관하게 무시한다.
+    """
+    if env("VERCEL"):
+        return False
+    return (env("GRAVITCHAT_DEV_NO_AUTH", "") or "").strip().lower() in {"true", "1", "yes"}
+
+
 def cors_origins() -> list[str]:
     """web 프론트를 별도 도메인으로 배포할 때 허용할 출처 (쉼표 구분). 미설정 시 전체 허용."""
     return [o.strip() for o in env("GRAVITCHAT_CORS_ORIGINS", "*").split(",")]

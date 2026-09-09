@@ -1,5 +1,9 @@
 // gravitchat 웹 UI — /api/chat SSE 스트림을 소비하는 채팅 클라이언트.
 // 서버는 무상태: answer 이벤트로 받은 history를 저장했다가 다음 요청에 그대로 보낸다.
+//
+// 이 UI에는 Gravit 관리자 토큰을 발급받을 수단이 없다 — 서버를
+// GRAVITCHAT_DEV_NO_AUTH=true 로 띄운 로컬 개발용이다. 실서비스에서는
+// gravit-admin-web(Ravvit 화면)이 Authorization: Bearer 헤더를 붙여 호출한다.
 
 // web을 API와 다른 도메인에 배포할 때: index.html의 <script>에서
 // window.GRAVITCHAT_API_BASE = "https://api.example.com" 지정. 미지정 시 동일 출처.
@@ -9,59 +13,21 @@ const chat = document.getElementById("chat");
 const form = document.getElementById("form");
 const input = document.getElementById("input");
 const send = document.getElementById("send");
-const loginOverlay = document.getElementById("login");
-const loginForm = document.getElementById("login-form");
-const loginError = document.getElementById("login-error");
-const logoutBtn = document.getElementById("logout");
 
 let history = []; // 서버가 준 불투명 값 — 수정 금지, 초기화는 []
 
-function showLogin() {
-  loginOverlay.classList.remove("hidden");
-  document.getElementById("login-id").focus();
-}
-
-// 서버 상태 확인 + 인증 상태에 따라 로그인 화면/로그아웃 버튼 토글
+// 서버 상태 확인 — 모델·활성 도구를 헤더에 표시한다. auth가 off가 아니면 인증이 필요하다는 뜻.
 async function refreshHealth() {
   try {
     const h = await (await fetch(`${API_BASE}/api/health`)).json();
-    document.getElementById("meta").textContent = `${h.model} · ${(h.tools || []).join("+") || "도구 없음"}`;
-    if (h.auth === "required") showLogin();
-    else loginOverlay.classList.add("hidden");
-    logoutBtn.classList.toggle("hidden", h.auth === "off");
+    const tools = (h.tools || []).join("+") || "도구 없음";
+    const auth = h.auth === "off" ? "" : " · 인증 필요 (관리자 페이지에서 이용)";
+    document.getElementById("meta").textContent = `${h.model} · ${tools}${auth}`;
   } catch {
     /* 서버 미기동 등 — 채팅 시도 시 오류로 표면화됨 */
   }
 }
 refreshHealth();
-
-loginForm.onsubmit = async (e) => {
-  e.preventDefault();
-  loginError.textContent = "";
-  const res = await fetch(`${API_BASE}/api/login`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      id: document.getElementById("login-id").value,
-      password: document.getElementById("login-pw").value,
-    }),
-  }).catch(() => null);
-  if (res && res.ok) {
-    document.getElementById("login-pw").value = "";
-    loginOverlay.classList.add("hidden");
-    refreshHealth();
-    input.focus();
-  } else {
-    loginError.textContent = res ? (await res.json()).detail : "서버에 연결할 수 없습니다";
-  }
-};
-
-logoutBtn.onclick = async () => {
-  await fetch(`${API_BASE}/api/logout`, { method: "POST" }).catch(() => {});
-  history = [];
-  chat.innerHTML = "";
-  showLogin();
-};
 
 document.getElementById("reset").onclick = () => {
   history = [];
@@ -139,10 +105,11 @@ async function askServer(question, msg) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ question, history }),
   });
-  if (res.status === 401) {
-    showLogin();
-    throw new Error("로그인이 필요합니다");
+  // 401 만료·무효 / 403 ADMIN 아님 / 503 인증 서버 장애 — 이 UI는 토큰을 발급받을 수 없으므로 안내만 한다
+  if (res.status === 401 || res.status === 403) {
+    throw new Error("Gravit 관리자 인증이 필요합니다 (로컬 개발은 GRAVITCHAT_DEV_NO_AUTH=true)");
   }
+  if (res.status === 503) throw new Error("인증 서버에 연결할 수 없습니다. 잠시 후 다시 시도하세요");
   if (!res.ok) throw new Error(`서버 응답 ${res.status}`);
 
   await readSSE(res, (event, data) => {
